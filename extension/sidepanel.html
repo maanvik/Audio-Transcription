@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Realtime Transcriber</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <header class="header">
+    <div class="title">Realtime Transcriber</div>
+    <div class="status">
+      <span id="status-recording" class="badge idle">Idle</span>
+      <span id="status-conn" class="badge">API: Unknown</span>
+    </div>
+  </header>
+
+  <section class="controls">
+    <div class="row">
+      <label for="tabSelect">Capture Tab</label>
+      <select id="tabSelect" aria-label="Choose a tab to capture"></select>
+    </div>
+
+    <div class="row">
+      <label class="checkbox"><input id="micToggle" type="checkbox" /> Include Microphone</label>
+    </div>
+
+    <div class="row">
+      <label for="endpoint">Endpoint</label>
+      <input id="endpoint" type="text" value="http://localhost:3001/transcribe" style="width:100%" />
+    </div>
+
+    <div class="row">
+      <label for="providerSelect">Provider</label>
+      <select id="providerSelect">
+        <option value="gemini" selected>Gemini 2.5 Flash</option>
+        <option value="openai">OpenAI (gpt-4o-transcribe)</option>
+        <option value="whisper">OpenAI Whisper (whisper-1)</option>
+        <option value="deepgram">Deepgram</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="chunkSecs">Chunk size (sec)</label>
+      <input id="chunkSecs" type="number" min="10" max="120" value="30" />
+      <label class="checkbox"><input id="overlapToggle" type="checkbox" checked /> 3s overlap</label>
+    </div>
+
+    <div class="buttons">
+      <button id="startBtn" class="primary">Start</button>
+      <button id="pauseBtn" class="secondary" disabled>Pause</button>
+      <button id="resumeBtn" class="secondary" disabled>Resume</button>
+      <button id="stopBtn" class="danger" disabled>Stop</button>
+    </div>
+
+    <div class="row timer">
+      <span>Session:</span> <span id="timer">00:00</span>
+    </div>
+  </section>
+
+  <section class="transcript-section">
+    <div class="transcript-header">
+      <div>Live Transcript</div>
+      <div class="export-buttons">
+        <button id="copyBtn">Copy</button>
+        <button id="downloadTxtBtn">Download .txt</button>
+        <button id="downloadJsonBtn">Download .json</button>
+      </div>
+    </div>
+    <div id="transcript" class="transcript" role="log" aria-live="polite"></div>
+  </section>
+
+  <footer class="footer">
+    <div>Tab: <span id="currentTabLabel">-</span></div>
+    <div>Queue: <span id="queueSize">0</span></div>
+  </footer>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

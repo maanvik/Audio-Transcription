@@ -1,0 +1,36 @@
+:root {
+  --bg: #0b1020;
+  --panel: #121935;
+  --text: #e9eefc;
+  --muted: #9aa8c7;
+  --primary: #5b8cff;
+  --danger: #ff6363;
+  --ok: #3bd17f;
+  --border: #223058;
+}
+* { box-sizing: border-box; }
+html, body { margin:0; padding:0; background:var(--bg); color:var(--text); font-family: ui-sans-serif, system-ui, Segoe UI, Roboto, Arial; }
+.header { display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-bottom:1px solid var(--border); background:#10193b; position:sticky; top:0; z-index:10; }
+.title { font-weight:700; }
+.badge { border:1px solid var(--border); background:#0d1430; color:var(--muted); padding:2px 8px; border-radius:999px; font-size:12px; margin-left:6px; }
+.badge.recording { background: rgba(91,140,255,0.15); color: var(--primary); }
+.badge.idle { background: rgba(154,168,199,0.15); color: var(--muted); }
+.badge.error { background: rgba(255,99,99,0.2); color: var(--danger); }
+.badge.ok { background: rgba(59,209,127,0.2); color: var(--ok); }
+.controls { padding:10px 12px; border-bottom:1px solid var(--border); }
+.controls .row { display:flex; align-items:center; gap:8px; margin:8px 0; }
+.controls label { color:var(--muted); font-size:13px; }
+.controls .checkbox { display:inline-flex; align-items:center; gap:8px; }
+.buttons { display:flex; gap:8px; margin-top:8px; }
+button { border:1px solid var(--border); background:#111a3a; color:var(--text); padding:6px 10px; border-radius:8px; cursor:pointer; }
+button.primary { background: var(--primary); border-color:#3253a8; color:white; }
+button.secondary { background: #1a2448; }
+button.danger { background: var(--danger); color:white; }
+button:disabled { opacity:.5; cursor:not-allowed; }
+.timer { color:var(--muted);}
+.transcript-section { padding:10px 12px; }
+.transcript-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.transcript { border:1px solid var(--border); background:#0f1734; border-radius:10px; padding:10px; height:55vh; overflow:auto; line-height:1.5; }
+.timestamp { color:var(--muted); font-size:12px; margin-right:6px; }
+.footer { border-top:1px solid var(--border); padding:8px 12px; color:var(--muted); font-size:12px; }
+select, input[type="number"], input[type="text"] { background:#0f1732; color:var(--text); border:1px solid var(--border); padding:4px 8px; border-radius:8px; }
