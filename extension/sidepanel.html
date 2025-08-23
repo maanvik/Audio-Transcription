@@ -33,10 +33,10 @@
     <div class="row">
       <label for="providerSelect">Provider</label>
       <select id="providerSelect">
-        <option value="gemini" selected>Gemini 2.5 Flash</option>
-        <option value="openai">OpenAI (gpt-4o-transcribe)</option>
-        <option value="whisper">OpenAI Whisper (whisper-1)</option>
-        <option value="deepgram">Deepgram</option>
+        <option value="auto" selected>Auto (Smart Fallback)</option>
+        <option value="gemini">Gemini 2.5 Flash</option>
+        <option value="whisper">OpenAI Whisper</option>
+        <option value="deepgram">Deepgram Nova-2</option>
       </select>
     </div>
 
@@ -46,11 +46,16 @@
       <label class="checkbox"><input id="overlapToggle" type="checkbox" checked /> 3s overlap</label>
     </div>
 
+    <div class="row info">
+      <small>💡 <strong>First time?</strong> Click the toolbar icon (R) on your target tab, then press Start</small>
+    </div>
+    
     <div class="buttons">
       <button id="startBtn" class="primary">Start</button>
       <button id="pauseBtn" class="secondary" disabled>Pause</button>
       <button id="resumeBtn" class="secondary" disabled>Resume</button>
       <button id="stopBtn" class="danger" disabled>Stop</button>
+      <button id="refreshBtn" class="secondary">Refresh</button>
     </div>
 
     <div class="row timer">

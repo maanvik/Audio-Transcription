@@ -1,111 +1,179 @@
 // ──────────────────────────────────────────────────────────────────────────────
 // Service Worker (MV3)
-//  - Opens side panel on toolbar click (invokes activeTab)
-//  - Adds right-click menu "Enable Transcription" (also invokes activeTab)
+//  - Opens side panel on toolbar click 
+//  - Adds right-click menu "Enable Transcription" 
 //  - Uploads audio chunks to the backend with retry/backoff
 // ──────────────────────────────────────────────────────────────────────────────
 console.log("[SW] starting…");
 
-const DEFAULT_ENDPOINT = "http://localhost:3001/transcribe";
+let failedQueue = [];
+let isProcessingQueue = false;
 
-const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-async function backoff(fn, max = 3, base = 600) {
-  for (let i = 0; i < max; i++) {
-    try { return await fn(); }
-    catch (e) {
-      if (i === max - 1) throw e;
-      await sleep(base * (2 ** i) + Math.random() * 150);
+function backoff(fn, maxRetries = 3, baseDelay = 1000) {
+  return async (...args) => {
+    let lastError;
+    
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        return await fn(...args);
+      } catch (error) {
+        lastError = error;
+        
+        if (attempt === maxRetries) {
+          throw error;
+        }
+        
+        const delay = baseDelay * Math.pow(2, attempt) + Math.random() * 1000;
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
     }
+    
+    throw lastError;
+  };
+}
+
+async function processChunk(msg) {
+  try {
+    const formData = new FormData();
+    formData.append('audio', new Blob([msg.audioArrayBuffer], { type: msg.mimeType }));
+    formData.append('sessionId', msg.sessionId);
+    formData.append('chunkIndex', msg.chunkIndex);
+    formData.append('overlap', msg.overlap);
+    formData.append('offsetMs', msg.offsetMs);
+    formData.append('channel', msg.channel);
+    formData.append('provider', msg.provider);
+    
+    const response = await fetch(msg.endpoint, {
+      method: 'POST',
+      body: formData
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const result = await response.json();
+    
+    chrome.runtime.sendMessage({
+      type: "transcription:result",
+      text: result.text,
+      confidence: result.confidence,
+      provider: result.provider,
+      sessionId: msg.sessionId,
+      chunkIndex: msg.chunkIndex,
+      overlap: msg.overlap
+    });
+    
+    return result;
+  } catch (error) {
+    console.error('[SW] Failed to process chunk:', error);
+    throw error;
   }
 }
 
-let queueSize = 0;
+async function processFailedQueue() {
+  if (isProcessingQueue || failedQueue.length === 0) return;
+  
+  isProcessingQueue = true;
+  
+  while (failedQueue.length > 0) {
+    const msg = failedQueue.shift();
+    
+    try {
+      await processChunk(msg);
+      console.log(`[SW] Successfully processed queued chunk ${msg.chunkIndex}`);
+    } catch (error) {
+      console.error(`[SW] Failed to process queued chunk ${msg.chunkIndex}:`, error);
+      failedQueue.push(msg);
+      break;
+    }
+  }
+  
+  isProcessingQueue = false;
+}
 
 // Install/setup
 chrome.runtime.onInstalled.addListener(() => {
-  try {
-    chrome.sidePanel?.setPanelBehavior?.({ openPanelOnActionClick: true });
-  } catch (e) { console.warn("[SW] setPanelBehavior failed:", e); }
-
-  try {
-    chrome.contextMenus?.create?.({
-      id: "rt-transcriber-enable",
-      title: "Enable Transcription (open side panel)",
-      contexts: ["page", "frame", "video", "audio"]
-    });
-  } catch (e) { console.warn("[SW] contextMenus.create failed:", e); }
+  chrome.contextMenus.create({
+    id: "enableTranscription",
+    title: "Enable Transcription",
+    contexts: ["page"]
+  });
 });
 
-// Toolbar click → open side panel (invokes activeTab)
-chrome.action?.onClicked?.addListener(async (tab) => {
-  try { await chrome.sidePanel?.open?.({ tabId: tab.id }); }
-  catch (e) { console.warn("[SW] open side panel failed:", e); }
+chrome.action.onClicked.addListener((tab) => {
+  chrome.sidePanel.open({ tabId: tab.id });
 });
 
-// Context menu click → open side panel (invokes activeTab)
-chrome.contextMenus?.onClicked?.addListener(async (info, tab) => {
-  if (info.menuItemId === "rt-transcriber-enable" && tab?.id) {
-    try { await chrome.sidePanel?.open?.({ tabId: tab.id }); }
-    catch (e) { console.warn("[SW] open side panel failed:", e); }
+chrome.contextMenus.onClicked.addListener((info, tab) => {
+  if (info.menuItemId === "enableTranscription") {
+    chrome.sidePanel.open({ tabId: tab.id });
   }
 });
 
-// Messaging: config, queue size, and chunk uploads
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  (async () => {
-    if (msg.type === "config:set") {
-      await chrome.storage.local.set({
-        endpoint: msg.endpoint || DEFAULT_ENDPOINT,
-        provider: msg.provider || "gemini"
-      });
-      sendResponse({ ok: true });
-      return;
-    }
-
-    if (msg.type === "queue:get") {
-      sendResponse({ size: queueSize });
-      return;
-    }
-
-    if (msg.type === "upload:chunk") {
-      const { endpoint = DEFAULT_ENDPOINT, provider = "gemini" } =
-        await chrome.storage.local.get({ endpoint: DEFAULT_ENDPOINT, provider: "gemini" });
-
-      const form = new FormData();
-      form.append("sessionId", msg.sessionId);
-      form.append("chunkIndex", String(msg.chunkIndex));
-      form.append("channel", msg.channel);
-      form.append("offsetMs", String(msg.offsetMs));
-      form.append("overlap", String(!!msg.overlap));
-      form.append("provider", msg.provider || provider);
-      form.append("audio", new Blob([msg.audioArrayBuffer], { type: msg.mimeType }), msg.filename || "audio.webm");
-
-      queueSize++;
-      try {
-        console.log("[SW] upload chunk", { idx: msg.chunkIndex, overlap: !!msg.overlap, bytes: (msg.audioArrayBuffer||[]).byteLength });
-        const resp = await backoff(() => fetch(endpoint, { method: "POST", body: form }), 3, 700);
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        const data = await resp.json();
-        chrome.runtime.sendMessage({
-          type: "transcription:result",
-          sessionId: msg.sessionId,
-          chunkIndex: msg.chunkIndex,
-          overlap: !!msg.overlap,
-          text: data.text || data.transcript || ""
-        }).catch(() => {});
-      } catch (e) {
-        console.warn("[SW] upload failed:", e);
-        chrome.runtime.sendMessage({ type: "transcription:result", text: `[UPLOAD FAILED] ${e.message || e}` }).catch(()=>{});
-      } finally {
-        queueSize = Math.max(0, queueSize - 1);
-        chrome.runtime.sendMessage({ type: "queue:update", size: queueSize }).catch(() => {});
-      }
-      sendResponse({ ok: true });
-      return;
-    }
-  })();
-
-  return true; // keep channel open for async
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg.type === "upload:chunk") {
+    handleChunkUpload(msg, sendResponse);
+    return true;
+  }
+  
+  if (msg.type === "queue:get") {
+    sendResponse({ size: failedQueue.length });
+    return false;
+  }
+  
+  if (msg.type === "queue:update") {
+    chrome.runtime.sendMessage({ type: "queue:update", size: failedQueue.length });
+    return false;
+  }
+  
+  if (msg.type === "config:set") {
+    chrome.storage.local.set(msg);
+    return false;
+  }
 });
 
-console.log("[SW] loaded");
+async function handleChunkUpload(msg, sendResponse) {
+  try {
+    const { endpoint = "http://localhost:3001/transcribe" } = 
+      await chrome.storage.local.get({ endpoint: "http://localhost:3001/transcribe" });
+    
+    msg.endpoint = endpoint;
+    
+    const result = await backoff(() => processChunk(msg), 3, 1000);
+    
+    chrome.runtime.sendMessage({
+      type: "transcription:result",
+      text: result.text,
+      confidence: result.confidence,
+      provider: result.provider,
+      sessionId: msg.sessionId,
+      chunkIndex: msg.chunkIndex,
+      overlap: msg.overlap
+    });
+    
+    console.log(`[SW] Successfully processed chunk ${msg.chunkIndex}`);
+    
+    sendResponse({ ok: true });
+    
+    if (failedQueue.length > 0) {
+      processFailedQueue();
+    }
+    
+  } catch (error) {
+    console.error(`[SW] Failed to process chunk ${msg.chunkIndex}:`, error);
+    
+    failedQueue.push(msg);
+    
+    sendResponse({ 
+      ok: false, 
+      error: error.message,
+      retryCount: failedQueue.length
+    });
+    
+    chrome.runtime.sendMessage({ 
+      type: "queue:update", 
+      size: failedQueue.length 
+    });
+  }
+}
